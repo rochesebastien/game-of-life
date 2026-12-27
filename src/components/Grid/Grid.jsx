@@ -12,13 +12,14 @@ const WORLD_LIMIT = 1e9;    // far beyond anything reachable, keeps maths precis
 
 const MIN_BRUSH = 1;        // a single cell, the historical behaviour
 const MAX_BRUSH = 64;       // wide enough to fill a screen, cheap enough to paint
+const MIN_PREVIEW = 8;      // pixels, keeps the outline visible while zoomed out
 
 const BACKGROUND_COLOR = '#000000';
 const LINE_COLOR = '#171718';
 const AXIS_COLOR = '#2a2a2d';
 const CELL_COLOR = '#ffffff';
 const BRUSH_HALO_COLOR = 'rgba(0, 0, 0, 0.8)';
-const BRUSH_RING_COLOR = 'rgba(255, 255, 255, 0.9)';
+const BRUSH_OUTLINE_COLOR = 'rgba(255, 255, 255, 0.9)';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -50,17 +51,16 @@ const lineBetween = (from, to, spacing = 1) => {
     return points;
 };
 
-/** The disc of cells covered by a brush of `size` cells across, centred on a cell. */
-const brushCells = (centerX, centerY, size) => {
-    if (size <= 1) return [[centerX, centerY]];
+/** Cells between the hovered one and the left (or top) edge of the brush. */
+const brushOffset = (size) => Math.floor((size - 1) / 2);
 
-    const radius = size / 2;
-    const reach = Math.floor(radius);
+/** The square of `size` x `size` cells covered by a brush centred on a cell. */
+const brushCells = (centerX, centerY, size) => {
+    const left = centerX - brushOffset(size);
+    const top = centerY - brushOffset(size);
     const cells = [];
-    for (let dy = -reach; dy <= reach; dy += 1) {
-        for (let dx = -reach; dx <= reach; dx += 1) {
-            if (dx * dx + dy * dy <= radius * radius) cells.push([centerX + dx, centerY + dy]);
-        }
+    for (let y = top; y < top + size; y += 1) {
+        for (let x = left; x < left + size; x += 1) cells.push([x, y]);
     }
     return cells;
 };
@@ -156,26 +156,31 @@ function Grid({ cells, setCells, idle }) {
         }
 
         // Brush preview, the way an image editor shows the size of its tool.
-        // It is centred on the hovered cell so it frames exactly what a click paints.
+        // It frames exactly the cells a click paints.
         const hover = hoverRef.current;
         if (hover && !idleRef.current && modeRef.current === 'draw' && gestureRef.current?.type !== 'pan') {
             const rect = canvas.getBoundingClientRect();
             const cellX = Math.floor((hover.x - rect.left - originX) / scale);
             const cellY = Math.floor((hover.y - rect.top - originY) / scale);
-            const centerX = originX + (cellX + 0.5) * scale;
-            const centerY = originY + (cellY + 0.5) * scale;
-            const radius = Math.max((brushRef.current / 2) * scale, 4);
+            const size = brushRef.current;
+            // Snapped like the grid lines, so the outline sits right on them.
+            let left = Math.round(originX + (cellX - brushOffset(size)) * scale);
+            let top = Math.round(originY + (cellY - brushOffset(size)) * scale);
+            let side = Math.round(size * scale);
+            if (side < MIN_PREVIEW) {
+                left -= Math.round((MIN_PREVIEW - side) / 2);
+                top -= Math.round((MIN_PREVIEW - side) / 2);
+                side = MIN_PREVIEW;
+            }
 
-            // A dark halo under a light ring keeps the circle readable over both
+            // A dark halo under a light outline keeps the square readable over both
             // the empty background and a dense cluster of living cells.
-            ctx.beginPath();
-            ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
             ctx.lineWidth = 3;
             ctx.strokeStyle = BRUSH_HALO_COLOR;
-            ctx.stroke();
+            ctx.strokeRect(left + 0.5, top + 0.5, side, side);
             ctx.lineWidth = 1;
-            ctx.strokeStyle = BRUSH_RING_COLOR;
-            ctx.stroke();
+            ctx.strokeStyle = BRUSH_OUTLINE_COLOR;
+            ctx.strokeRect(left + 0.5, top + 0.5, side, side);
         }
     }, []);
 
