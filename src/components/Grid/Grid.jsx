@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Hand, Pen } from 'lucide-react';
 import { cellKey, parseKey } from '../../game/life';
+import HelpDialog from '../HelpDialog/HelpDialog';
 import './Grid.css';
 
 const DEFAULT_SCALE = 20;   // pixels per cell at 100% zoom
@@ -86,6 +87,7 @@ function Grid({ cells, setCells }) {
     const [mode, setMode] = useState('draw');
     const [zoom, setZoom] = useState(DEFAULT_SCALE);
     const [brush, setBrush] = useState(MIN_BRUSH);
+    const [grabbing, setGrabbing] = useState(false);
 
     modeRef.current = mode;
 
@@ -154,7 +156,7 @@ function Grid({ cells, setCells }) {
         // Brush preview, the way an image editor shows the size of its tool.
         // It is centred on the hovered cell so it frames exactly what a click paints.
         const hover = hoverRef.current;
-        if (hover && modeRef.current === 'draw') {
+        if (hover && modeRef.current === 'draw' && gestureRef.current?.type !== 'pan') {
             const rect = canvas.getBoundingClientRect();
             const cellX = Math.floor((hover.x - rect.left - originX) / scale);
             const cellY = Math.floor((hover.y - rect.top - originY) / scale);
@@ -267,13 +269,9 @@ function Grid({ cells, setCells }) {
         });
     }, [setCells]);
 
-    // Space is reserved for play/pause, panning goes through the hand mode,
-    // the right button or the middle button.
-    const isPanIntent = (event) => (
-        modeRef.current === 'pan'
-        || event.button === 1
-        || event.button === 2
-    );
+    // Space is reserved for play/pause, panning goes through the hand mode
+    // or the middle button.
+    const isPanIntent = (event) => modeRef.current === 'pan' || event.button === 1;
 
     const handlePointerDown = (event) => {
         const canvas = canvasRef.current;
@@ -303,14 +301,18 @@ function Grid({ cells, setCells }) {
                 origin: { x: event.clientX, y: event.clientY },
                 camera: { ...cameraRef.current },
             };
+            setGrabbing(true);
+            requestDraw();
             return;
         }
 
         const cell = screenToCell(event.clientX, event.clientY);
         strokeRef.current = {
-            // A stroke starting on a living cell erases, one starting on an
-            // empty cell draws: the same drag never flickers cells on and off.
-            alive: !cellsRef.current.has(cellKey(cell[0], cell[1])),
+            // Left paints, right erases. A finger has no second button: its stroke
+            // erases when it starts on a living cell and paints otherwise.
+            alive: event.pointerType === 'touch'
+                ? !cellsRef.current.has(cellKey(cell[0], cell[1]))
+                : event.button !== 2,
             painted: new Set(),
             last: cell,
         };
@@ -372,6 +374,8 @@ function Grid({ cells, setCells }) {
 
         if (pointersRef.current.size === 0) {
             gestureRef.current = null;
+            setGrabbing(false);
+            requestDraw();
         } else if (gestureRef.current?.type === 'pinch') {
             // One finger left: keep panning from where that finger is now.
             const [pointerId, position] = [...pointersRef.current.entries()][0];
@@ -432,6 +436,7 @@ function Grid({ cells, setCells }) {
 
         const handleKeyDown = (event) => {
             if (event.target instanceof HTMLInputElement) return;
+            if (document.querySelector('dialog[open]')) return;
 
             const camera = cameraRef.current;
             const step = 120 / camera.scale; // always ~120px on screen
@@ -491,15 +496,18 @@ function Grid({ cells, setCells }) {
         <div className="grid">
             <canvas
                 ref={canvasRef}
-                className={`grid_canvas ${panning ? 'is_panning' : ''}`}
+                className={`grid_canvas ${panning ? 'is_panning' : ''} ${grabbing ? 'is_grabbing' : ''}`}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={endPointer}
                 onPointerCancel={endPointer}
+                // Middle click would otherwise start the browser's autoscroll.
+                onMouseDown={(event) => event.button === 1 && event.preventDefault()}
                 onContextMenu={(event) => event.preventDefault()}
             />
 
             <div className="grid_viewport_controls">
+                <HelpDialog />
                 <button
                     type="button"
                     data-tooltip={panning ? 'Switch to draw mode' : `Switch to move mode · brush ${brush}`}
@@ -518,10 +526,6 @@ function Grid({ cells, setCells }) {
                 </button>
                 <button type="button" data-tooltip="Zoom in" onClick={() => zoomAt(1.25)}>+</button>
             </div>
-
-            <p className="grid_hint">
-                wheel : zoom · ctrl + wheel : brush · right click + drag : move · space : play / pause
-            </p>
         </div>
     );
 }

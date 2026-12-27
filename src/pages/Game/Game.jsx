@@ -31,6 +31,7 @@ function GamePage() {
       if (event.code !== 'Space') return;
       if (event.repeat) return;
       if (event.target instanceof HTMLInputElement) return;
+      if (document.querySelector('dialog[open]')) return;
 
       event.preventDefault();
       setRunning((previous) => !previous);
