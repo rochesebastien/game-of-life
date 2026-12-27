@@ -68,7 +68,7 @@ const brushCells = (centerX, centerY, size) => {
 /** Bigger brushes grow faster, so the full range stays a few wheel notches away. */
 const brushStep = (size) => Math.max(1, Math.round(size * 0.2));
 
-function Grid({ cells, setCells }) {
+function Grid({ cells, setCells, idle }) {
     const canvasRef = useRef(null);
     // The camera lives in a ref: it changes on every mouse move and must not
     // trigger a React render, the canvas is redrawn by hand instead.
@@ -80,6 +80,7 @@ function Grid({ cells, setCells }) {
     const gestureRef = useRef(null);
     const strokeRef = useRef(null);
     const modeRef = useRef('draw');
+    const idleRef = useRef(idle);
     const brushRef = useRef(MIN_BRUSH);
     // Last pointer position, in client coordinates, for the brush preview.
     const hoverRef = useRef(null);
@@ -90,6 +91,7 @@ function Grid({ cells, setCells }) {
     const [grabbing, setGrabbing] = useState(false);
 
     modeRef.current = mode;
+    idleRef.current = idle;
 
     const draw = useCallback(() => {
         frameRef.current = 0;
@@ -156,7 +158,7 @@ function Grid({ cells, setCells }) {
         // Brush preview, the way an image editor shows the size of its tool.
         // It is centred on the hovered cell so it frames exactly what a click paints.
         const hover = hoverRef.current;
-        if (hover && modeRef.current === 'draw' && gestureRef.current?.type !== 'pan') {
+        if (hover && !idleRef.current && modeRef.current === 'draw' && gestureRef.current?.type !== 'pan') {
             const rect = canvas.getBoundingClientRect();
             const cellX = Math.floor((hover.x - rect.left - originX) / scale);
             const cellY = Math.floor((hover.y - rect.top - originY) / scale);
@@ -305,6 +307,10 @@ function Grid({ cells, setCells }) {
             requestDraw();
             return;
         }
+
+        // On a touch screen, a tap is the only way to bring the hidden interface
+        // back: it must not paint a cell along the way.
+        if (idleRef.current && event.pointerType === 'touch') return;
 
         const cell = screenToCell(event.clientX, event.clientY);
         strokeRef.current = {
@@ -485,10 +491,10 @@ function Grid({ cells, setCells }) {
         };
     }, [moveCamera, requestDraw, resetView, resize, zoomAt]);
 
-    // Switching to the hand hides the preview, switching back brings it out.
+    // The brush preview depends on the mode and on the player being there.
     useEffect(() => {
         requestDraw();
-    }, [mode, requestDraw]);
+    }, [mode, idle, requestDraw]);
 
     const panning = mode === 'pan';
 

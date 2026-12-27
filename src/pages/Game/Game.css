@@ -4,3 +4,38 @@
     align-items: center;
     height: 100vh;
 }
+
+/* Nobody touching the game: only the logo and the bare stats stay on screen. */
+.game_controls,
+.grid_viewport_controls,
+.sound_controls{
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.game_infos{
+    transition: background-color 0.3s ease, border-color 0.3s ease;
+}
+
+.is_idle{
+    .game_controls,
+    .grid_viewport_controls,
+    .sound_controls{
+        opacity: 0;
+        visibility: hidden;
+    }
+
+    .game_infos{
+        background-color: transparent;
+        border-color: transparent;
+        /* Keeps the numbers readable when living cells pass behind them. */
+        filter: drop-shadow(0 0 2px black) drop-shadow(0 0 2px black);
+    }
+
+    [data-tooltip]::after{
+        opacity: 0;
+    }
+
+    .grid_canvas{
+        cursor: none;
+    }
+}

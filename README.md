@@ -30,6 +30,7 @@ The "Game of Life" is a cellular automaton where cells live or die based on simp
 - Start/Pause: Control the evolution of the grid with start and pause buttons.
 - Adjustable Speed: Change the speed of the generation evolution.
 - Reset: Reset the grid to its initial state.
+- Idle mode: After 3 seconds without any input, the interface fades out and leaves the board alone.
 
 ## Controls
 
