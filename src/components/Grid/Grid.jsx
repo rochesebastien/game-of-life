@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Hand, Pen } from 'lucide-react';
 import { cellKey, parseKey } from '../../game/life';
+import HelpDialog from '../HelpDialog/HelpDialog';
 import './Grid.css';
 
 const DEFAULT_SCALE = 20;   // pixels per cell at 100% zoom
@@ -11,13 +12,14 @@ const WORLD_LIMIT = 1e9;    // far beyond anything reachable, keeps maths precis
 
 const MIN_BRUSH = 1;        // a single cell, the historical behaviour
 const MAX_BRUSH = 64;       // wide enough to fill a screen, cheap enough to paint
+const MIN_PREVIEW = 8;      // pixels, keeps the outline visible while zoomed out
 
 const BACKGROUND_COLOR = '#000000';
 const LINE_COLOR = '#171718';
 const AXIS_COLOR = '#2a2a2d';
 const CELL_COLOR = '#ffffff';
 const BRUSH_HALO_COLOR = 'rgba(0, 0, 0, 0.8)';
-const BRUSH_RING_COLOR = 'rgba(255, 255, 255, 0.9)';
+const BRUSH_OUTLINE_COLOR = 'rgba(255, 255, 255, 0.9)';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -49,17 +51,16 @@ const lineBetween = (from, to, spacing = 1) => {
     return points;
 };
 
-/** The disc of cells covered by a brush of `size` cells across, centred on a cell. */
-const brushCells = (centerX, centerY, size) => {
-    if (size <= 1) return [[centerX, centerY]];
+/** Cells between the hovered one and the left (or top) edge of the brush. */
+const brushOffset = (size) => Math.floor((size - 1) / 2);
 
-    const radius = size / 2;
-    const reach = Math.floor(radius);
+/** The square of `size` x `size` cells covered by a brush centred on a cell. */
+const brushCells = (centerX, centerY, size) => {
+    const left = centerX - brushOffset(size);
+    const top = centerY - brushOffset(size);
     const cells = [];
-    for (let dy = -reach; dy <= reach; dy += 1) {
-        for (let dx = -reach; dx <= reach; dx += 1) {
-            if (dx * dx + dy * dy <= radius * radius) cells.push([centerX + dx, centerY + dy]);
-        }
+    for (let y = top; y < top + size; y += 1) {
+        for (let x = left; x < left + size; x += 1) cells.push([x, y]);
     }
     return cells;
 };
@@ -67,7 +68,7 @@ const brushCells = (centerX, centerY, size) => {
 /** Bigger brushes grow faster, so the full range stays a few wheel notches away. */
 const brushStep = (size) => Math.max(1, Math.round(size * 0.2));
 
-function Grid({ cells, setCells }) {
+function Grid({ cells, setCells, idle }) {
     const canvasRef = useRef(null);
     // The camera lives in a ref: it changes on every mouse move and must not
     // trigger a React render, the canvas is redrawn by hand instead.
@@ -79,6 +80,7 @@ function Grid({ cells, setCells }) {
     const gestureRef = useRef(null);
     const strokeRef = useRef(null);
     const modeRef = useRef('draw');
+    const idleRef = useRef(idle);
     const brushRef = useRef(MIN_BRUSH);
     // Last pointer position, in client coordinates, for the brush preview.
     const hoverRef = useRef(null);
@@ -86,8 +88,10 @@ function Grid({ cells, setCells }) {
     const [mode, setMode] = useState('draw');
     const [zoom, setZoom] = useState(DEFAULT_SCALE);
     const [brush, setBrush] = useState(MIN_BRUSH);
+    const [grabbing, setGrabbing] = useState(false);
 
     modeRef.current = mode;
+    idleRef.current = idle;
 
     const draw = useCallback(() => {
         frameRef.current = 0;
@@ -152,26 +156,31 @@ function Grid({ cells, setCells }) {
         }
 
         // Brush preview, the way an image editor shows the size of its tool.
-        // It is centred on the hovered cell so it frames exactly what a click paints.
+        // It frames exactly the cells a click paints.
         const hover = hoverRef.current;
-        if (hover && modeRef.current === 'draw') {
+        if (hover && !idleRef.current && modeRef.current === 'draw' && gestureRef.current?.type !== 'pan') {
             const rect = canvas.getBoundingClientRect();
             const cellX = Math.floor((hover.x - rect.left - originX) / scale);
             const cellY = Math.floor((hover.y - rect.top - originY) / scale);
-            const centerX = originX + (cellX + 0.5) * scale;
-            const centerY = originY + (cellY + 0.5) * scale;
-            const radius = Math.max((brushRef.current / 2) * scale, 4);
+            const size = brushRef.current;
+            // Snapped like the grid lines, so the outline sits right on them.
+            let left = Math.round(originX + (cellX - brushOffset(size)) * scale);
+            let top = Math.round(originY + (cellY - brushOffset(size)) * scale);
+            let side = Math.round(size * scale);
+            if (side < MIN_PREVIEW) {
+                left -= Math.round((MIN_PREVIEW - side) / 2);
+                top -= Math.round((MIN_PREVIEW - side) / 2);
+                side = MIN_PREVIEW;
+            }
 
-            // A dark halo under a light ring keeps the circle readable over both
+            // A dark halo under a light outline keeps the square readable over both
             // the empty background and a dense cluster of living cells.
-            ctx.beginPath();
-            ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
             ctx.lineWidth = 3;
             ctx.strokeStyle = BRUSH_HALO_COLOR;
-            ctx.stroke();
+            ctx.strokeRect(left + 0.5, top + 0.5, side, side);
             ctx.lineWidth = 1;
-            ctx.strokeStyle = BRUSH_RING_COLOR;
-            ctx.stroke();
+            ctx.strokeStyle = BRUSH_OUTLINE_COLOR;
+            ctx.strokeRect(left + 0.5, top + 0.5, side, side);
         }
     }, []);
 
@@ -267,13 +276,9 @@ function Grid({ cells, setCells }) {
         });
     }, [setCells]);
 
-    // Space is reserved for play/pause, panning goes through the hand mode,
-    // the right button or the middle button.
-    const isPanIntent = (event) => (
-        modeRef.current === 'pan'
-        || event.button === 1
-        || event.button === 2
-    );
+    // Space is reserved for play/pause, panning goes through the hand mode
+    // or the middle button.
+    const isPanIntent = (event) => modeRef.current === 'pan' || event.button === 1;
 
     const handlePointerDown = (event) => {
         const canvas = canvasRef.current;
@@ -303,14 +308,22 @@ function Grid({ cells, setCells }) {
                 origin: { x: event.clientX, y: event.clientY },
                 camera: { ...cameraRef.current },
             };
+            setGrabbing(true);
+            requestDraw();
             return;
         }
 
+        // On a touch screen, a tap is the only way to bring the hidden interface
+        // back: it must not paint a cell along the way.
+        if (idleRef.current && event.pointerType === 'touch') return;
+
         const cell = screenToCell(event.clientX, event.clientY);
         strokeRef.current = {
-            // A stroke starting on a living cell erases, one starting on an
-            // empty cell draws: the same drag never flickers cells on and off.
-            alive: !cellsRef.current.has(cellKey(cell[0], cell[1])),
+            // Left paints, right erases. A finger has no second button: its stroke
+            // erases when it starts on a living cell and paints otherwise.
+            alive: event.pointerType === 'touch'
+                ? !cellsRef.current.has(cellKey(cell[0], cell[1]))
+                : event.button !== 2,
             painted: new Set(),
             last: cell,
         };
@@ -372,6 +385,8 @@ function Grid({ cells, setCells }) {
 
         if (pointersRef.current.size === 0) {
             gestureRef.current = null;
+            setGrabbing(false);
+            requestDraw();
         } else if (gestureRef.current?.type === 'pinch') {
             // One finger left: keep panning from where that finger is now.
             const [pointerId, position] = [...pointersRef.current.entries()][0];
@@ -432,6 +447,7 @@ function Grid({ cells, setCells }) {
 
         const handleKeyDown = (event) => {
             if (event.target instanceof HTMLInputElement) return;
+            if (document.querySelector('dialog[open]')) return;
 
             const camera = cameraRef.current;
             const step = 120 / camera.scale; // always ~120px on screen
@@ -480,10 +496,10 @@ function Grid({ cells, setCells }) {
         };
     }, [moveCamera, requestDraw, resetView, resize, zoomAt]);
 
-    // Switching to the hand hides the preview, switching back brings it out.
+    // The brush preview depends on the mode and on the player being there.
     useEffect(() => {
         requestDraw();
-    }, [mode, requestDraw]);
+    }, [mode, idle, requestDraw]);
 
     const panning = mode === 'pan';
 
@@ -491,15 +507,18 @@ function Grid({ cells, setCells }) {
         <div className="grid">
             <canvas
                 ref={canvasRef}
-                className={`grid_canvas ${panning ? 'is_panning' : ''}`}
+                className={`grid_canvas ${panning ? 'is_panning' : ''} ${grabbing ? 'is_grabbing' : ''}`}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={endPointer}
                 onPointerCancel={endPointer}
+                // Middle click would otherwise start the browser's autoscroll.
+                onMouseDown={(event) => event.button === 1 && event.preventDefault()}
                 onContextMenu={(event) => event.preventDefault()}
             />
 
             <div className="grid_viewport_controls">
+                <HelpDialog />
                 <button
                     type="button"
                     data-tooltip={panning ? 'Switch to draw mode' : `Switch to move mode · brush ${brush}`}
@@ -518,10 +537,6 @@ function Grid({ cells, setCells }) {
                 </button>
                 <button type="button" data-tooltip="Zoom in" onClick={() => zoomAt(1.25)}>+</button>
             </div>
-
-            <p className="grid_hint">
-                wheel : zoom · ctrl + wheel : brush · right click + drag : move · space : play / pause
-            </p>
         </div>
     );
 }

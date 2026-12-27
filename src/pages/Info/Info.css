@@ -3,26 +3,27 @@
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    height: 100vh;
-    width: 100vw;
+    min-height: 100vh;
+    width: 100%;
+    padding: 1rem 0 2rem;
 
     h1{
         font-size: 3rem;
         font-weight: 700;
         color: white;
         text-align: center;
-        padding: 2rem 0rem;
+        padding: 1.5rem 0rem;
     }
     
     .info_more{  
-        padding: 3rem 0rem;
+        padding: 1.5rem 0rem;
         color: rgb(85, 82, 82);
     }
 }
 
 .infopage .bg_blur{
     display: block;
-    position: absolute;
+    position: fixed;
     top: 0;
     left: 0;
     z-index: -1;
@@ -33,7 +34,7 @@
 }
 
 .infopage .bg_image{
-    position: absolute;
+    position: fixed;
     top: 0;
     left: 0;
     z-index: -2;
@@ -49,4 +50,59 @@
     align-items: center;
     width: 90%;
     gap: 2rem;
+}
+
+/* The controls line up with the three rule cards above them. */
+.infopage .controls_list{
+    flex-direction: row;
+    gap: 2rem;
+    width: 90%;
+    max-width: 964px;
+    margin-bottom: 2rem;
+    color: black;
+
+    section{
+        flex: 1;
+        padding: 1rem;
+        background-color: rgba(255, 255, 255, 0.479);
+        border: 1px solid rgba(46, 46, 46, 0.356);
+    }
+
+    h3{
+        color: black;
+        font-size: 1.1rem;
+        font-weight: 700;
+        text-align: center;
+    }
+}
+
+@media (max-width: 900px){
+    /* Leaves room to scroll the button clear of the music pill. */
+    .infopage{
+        padding-bottom: 7rem;
+    }
+
+    .infopage .controls_list{
+        flex-direction: column;
+        gap: 1rem;
+    }
+}
+
+/* Short laptop screens: tighter spacing keeps the whole page in view. */
+@media (min-width: 901px) and (max-height: 800px){
+    .infopage{
+        padding: 0 0 1rem;
+    }
+
+    .infopage .info_cell{
+        padding: 1rem;
+
+        h2{
+            padding: 0.8rem;
+        }
+
+        p{
+            padding: 0.5rem;
+        }
+    }
 }

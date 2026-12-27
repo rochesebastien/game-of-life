@@ -25,18 +25,22 @@ The "Game of Life" is a cellular automaton where cells live or die based on simp
 
 # Features
 - Infinite Board: The canvas has no borders, cells can live anywhere.
-- Zoom & Pan: Wheel or pinch to zoom, right click / space + drag / two fingers to move around.
-- Interactive Grid: Click or drag to toggle cell states (alive or dead).
+- Zoom & Pan: Wheel or pinch to zoom, middle click drag / two fingers to move around.
+- Interactive Grid: Left click to paint living cells, right click to erase them.
 - Start/Pause: Control the evolution of the grid with start and pause buttons.
 - Adjustable Speed: Change the speed of the generation evolution.
 - Reset: Reset the grid to its initial state.
+- Idle mode: After 3 seconds without any input, the interface fades out and leaves the board alone.
 
 ## Controls
 
 | Action | Mouse / keyboard | Touch |
 | --- | --- | --- |
-| Draw or erase cells | left click, drag to paint | one finger (draw mode) |
-| Move the world | right click drag, space + drag, arrow keys, or "move" mode | one finger (move mode), two fingers |
+| Paint cells | left click, drag to paint | one finger (draw mode) |
+| Erase cells | right click, drag to erase | one finger, starting on a living cell |
+| Brush size | ctrl + wheel | |
+| Play / pause | space | play button |
+| Move the world | middle click drag, arrow keys, or "move" mode | one finger (move mode), two fingers |
 | Zoom | wheel, `+` / `-` keys, zoom buttons | pinch |
 | Back to the origin at 100% | `0` key or the zoom percentage button | zoom percentage button |
 

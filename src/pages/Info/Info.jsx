@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from "react-router-dom";
 import './Info.css';
 import InfoCell from '../../components/InfoCell/InfoCell';
+import ControlsList from '../../components/ControlsList/ControlsList';
 
 function InfoPage() {
 
@@ -36,6 +37,7 @@ function InfoPage() {
                 )}
             </div>
             <a className="info_more" href="https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life" target='_blank'>Want more informations about the story of the game ? See here</a>
+            <ControlsList />
             <Link className="btn" to="/">Back to menu</Link>
         </div>
     );

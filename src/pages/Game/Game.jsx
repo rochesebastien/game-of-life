@@ -4,14 +4,25 @@ import Grid from '../../components/Grid/Grid';
 import GameControls from '../../components/GameControls/GameControls';
 import GameInfo from '../../components/GameInfo/GameInfo';
 import { nextGeneration } from '../../game/life';
+import useIdle from './useIdle';
 
 import './Game.css'
+
+const IDLE_DELAY = 3000;
+
 function GamePage() {
   // Living cells only, keyed by "x,y": the board has no rows/cols limit.
   const [cells, setCells] = useState(() => new Set());
   const [running, setRunning] = useState(false);
   const [speed, setSpeed] = useState(250);
   const [generation, setGeneration] = useState(0);
+  const idle = useIdle(IDLE_DELAY);
+
+  // On the body because the music pill lives outside of this page.
+  useEffect(() => {
+    document.body.classList.toggle('is_idle', idle);
+    return () => document.body.classList.remove('is_idle');
+  }, [idle]);
 
   useEffect(() => {
     if (!running) return undefined;
@@ -31,6 +42,7 @@ function GamePage() {
       if (event.code !== 'Space') return;
       if (event.repeat) return;
       if (event.target instanceof HTMLInputElement) return;
+      if (document.querySelector('dialog[open]')) return;
 
       event.preventDefault();
       setRunning((previous) => !previous);
@@ -56,7 +68,7 @@ function GamePage() {
         resetGrid={resetGrid}
         setSpeed={setSpeed}
       />
-      <Grid cells={cells} setCells={setCells} />
+      <Grid cells={cells} setCells={setCells} idle={idle} />
     </div>
   );
 }
